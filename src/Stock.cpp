@@ -14,7 +14,7 @@ Stock::Stock(string name, char symbol[], string sector,Fundamentals fnd, Marketd
     this->fnd = fnd;
     this->Md = Md;
 }
-
+//chutiya
 Stock::~Stock() {
     delete[] symbol;
 }
