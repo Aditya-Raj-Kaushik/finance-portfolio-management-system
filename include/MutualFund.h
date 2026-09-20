@@ -14,6 +14,15 @@ class MutualFund{
         long int fundSize;
         float nav;
     public:
+        MutualFund();
+        MutualFund(string mf_name,string type_of_fund,float nav,long int fundSize,int min_invst,Returns r);
+        ~MutualFund();
+        string getMFName();
+        string getToF();
+        Returns getR();
+        int getMinInv();
+        long int getFS();
+        float getNAV();
 
 };
 #endif
