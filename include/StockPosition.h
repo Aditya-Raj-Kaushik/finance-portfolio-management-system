@@ -1,13 +1,26 @@
-#ifndef POSITION_h
-#define POSITION_H
-#include "Stock.h"
-class StockPosition{
-    protected:
-        float avg_buy_price;
-        int qty;
-        Stock stk;
-    public:
+#ifndef STOCK_POSITION_H
+#define STOCK_POSITION_H
 
-        
+#include <unordered_map>
+#include <string>
+#include "Position.h"
+
+using namespace std;
+
+class StockPosition {
+
+protected:
+
+    unordered_map<string, Position> positions;
+
+public:
+
+    void addPosition(string symbol, Position position);
+
+    void removePosition(string symbol);
+
+    Position* getPosition(string symbol);
+
 };
+
 #endif
