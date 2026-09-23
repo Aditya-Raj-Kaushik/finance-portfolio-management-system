@@ -38,3 +38,37 @@ Fundamentals Stock::getfnd() {
 Marketdata Stock::getMd() {
     return Md;
 }
+
+
+Stock::Stock(const Stock& other) {
+    name = other.name;
+    if (other.symbol != nullptr) {
+        symbol = new char[strlen(other.symbol) + 1];
+        strcpy(symbol, other.symbol);
+    } 
+    else {
+        symbol = nullptr;
+    }
+    sector = other.sector;
+    fnd = other.fnd;
+    Md = other.Md;
+}
+
+Stock& Stock::operator=(const Stock& other) {
+    if (this != &other) {
+        delete[] symbol;
+        name = other.name;
+        if (other.symbol != nullptr) {
+            symbol = new char[strlen(other.symbol) + 1];
+            strcpy(symbol, other.symbol);
+        } 
+        else {
+            symbol = nullptr;
+        }
+        sector = other.sector;
+        fnd = other.fnd;
+        Md = other.Md;
+    }
+    return *this;
+
+}

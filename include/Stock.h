@@ -25,6 +25,8 @@ public:
     string getSector();
     Fundamentals getfnd();
     Marketdata getMd();
+    Stock(const Stock& other);
+    Stock& operator=(const Stock& other);
 };
 
 #endif
