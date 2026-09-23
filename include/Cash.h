@@ -10,13 +10,9 @@ protected:
 public:
 
     Cash();
-
     Cash(double balance);
-
     double getBalance();
-
     void deposit(double amount);
-
     bool withdraw(double amount);
 
 };

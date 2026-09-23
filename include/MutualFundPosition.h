@@ -32,9 +32,7 @@ class MutualFundPosition{
         unordered_map<string,MutualFundHolding>positions;
     public:
         void addPosition(string fundName,MutualFundHolding position);
-
         void removePosition(string fundName);
-
         MutualFundHolding* getPosition(string fundName);
 };
 
