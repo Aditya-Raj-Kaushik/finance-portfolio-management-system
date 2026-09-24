@@ -1,105 +1,52 @@
-#Finance Portfolio Management System
+# Finance Portfolio Management System
 
+A C++-based finance portfolio management system designed to model investment holdings, cash management, and transaction processing for stocks and mutual funds. The project is being developed using object-oriented programming principles, with a focus on building a structured financial domain model before implementing transaction logic and backend integration.
 
-A C++ based finance portfolio management system for managing different types of investments, tracking transactions, and analyzing portfolio performance.
+## Project Overview
 
-The project is being developed with a focus on C++ OOP, polymorphism, modular design, and financial domain concepts. The initial implementation focuses on stocks and the supporting components required to represent market data, fundamentals, and returns.
+The system is designed to represent how an investment portfolio manages different asset classes. Stocks and mutual funds have separate data models and position structures because they differ in how they are purchased, valued, and tracked. Stocks are managed using shares and execution prices, while mutual funds are represented using units and NAV (Net Asset Value).
 
-Current Structure
+The project currently focuses on developing the core C++ classes, their relationships, and the data structures required to manage holdings. The long-term goal is to extend the application into a backend-driven finance platform with a C++ REST API, a React frontend, and persistent database storage.
 
-The project currently contains:
+## Architecture
 
-Fundamentals — stores fundamental metrics related to an investment.
-MarketData — handles market-related information such as price and market values.
-Returns — represents return-related information.
-Stock — represents a stock investment and uses the above components.
+The application follows an object-oriented structure in which individual classes represent financial entities and their operations. The `Stock` and `MutualFund` classes store asset-specific information, while `StockPosition` and `MutualFundPosition` maintain the user's holdings using hashmaps. The `Cash` class is responsible for tracking available funds, and the transaction hierarchy separates common transaction information from stock-specific and mutual-fund-specific details.
 
-The investment hierarchy will be extended with:
+The transaction system uses a base `Transaction` class with two derived classes, `StockTransaction` and `MutualFundTransaction`. The base class stores common attributes such as transaction ID, transaction type, total amount, and timestamp. The derived classes store their respective asset object and trading information, including shares and execution price for stocks, and units and NAV for mutual funds.
 
-Investment
-├── Stock
-├── MutualFund
-└── Bond
+## Core Components
 
-Portfolio will manage the investments held by a user, while Transaction will maintain records of buying and selling activities.
+**Stock and Market Data:** The `Stock` class represents an equity instrument with attributes for its name, symbol, sector, fundamentals, and market data. The class uses dynamic memory for the stock symbol, and copy management is being handled to support safe object copying when stock objects are stored in other classes.
 
-Planned Features
-Portfolio creation and management
-Stock investment management
-Mutual fund management
-Bond management
-Buy and sell transactions
-Transaction history
-Profit and loss calculation
-Short-term and long-term gain tracking
-Portfolio valuation
-Market data integration
-Persistent data storage
-Real-time/periodic market data updates
-Reports and portfolio analytics
-Project Structure
-finance-portfolio-management-system/
-│
-├── include/        # Header files
-├── src/            # C++ implementations
-├── app/            # Application entry point
-├── data/           # Project data
-├── docs/            # Documentation and UML diagrams
-│
-├── README.md
-├── .gitignore
-└── Makefile
-C++ Concepts Used
+**Mutual Fund:** The `MutualFund` class represents a mutual fund with its name, fund type, NAV, fund size, minimum investment, and return information. Mutual fund holdings are tracked through units and average buying NAV rather than stock shares.
 
-The project is intended to cover practical usage of:
+**Position Management:** `StockPosition` uses `unordered_map<string, Position>` to store stock holdings by their symbol. The `Position` structure contains a `Stock` object, average buying price, and quantity. Similarly, `MutualFundPosition` uses a hashmap to store mutual fund holdings through `MutualFundHolding`, which contains a mutual fund object, average buying NAV, and units.
 
-Classes and objects
-Encapsulation
-Constructors and destructors
-Inheritance
-Abstract classes
-Virtual functions
-Runtime polymorphism
-Composition and aggregation
-Operator overloading
-Exception handling
-File handling
-STL containers
-Dynamic memory management
-UML
+**Cash Management:** The `Cash` class maintains the available cash balance and provides operations for depositing and withdrawing money. The current implementation includes basic balance validation, with the intention of integrating cash movements into the transaction and portfolio workflow.
 
-The system is designed around the following core relationship:
+**Transaction Management:** The transaction hierarchy separates shared transaction attributes from asset-specific information. `StockTransaction` calculates the transaction amount using shares and execution price, while `MutualFundTransaction` calculates the amount using units and NAV. This structure provides a foundation for tracking investment activity and extending the system with portfolio updates, transaction history, and profit/loss calculations.
 
-                       Investment
-                      <<abstract>>
-                     /     |      \
-                    /      |       \
-                 Stock  MutualFund  Bond
-                    \      |       /
-                     \     |      /
-                       Portfolio
-                           |
-                     Transactions
+## Current Development Status
 
-Detailed UML diagrams are available in the docs/ directory.
+The initial domain classes and position structures have been developed, including Stock, MutualFund, Position, StockPosition, MutualFundPosition, Cash, and the transaction hierarchy. The project is currently focused on strengthening the class design, implementing the remaining transaction and portfolio operations, and ensuring that object copying and memory management are handled correctly.
 
-Build
+The next development stage is to build the `Portfolio` class, which will bring together cash, stock holdings, mutual fund holdings, and transaction records. After the core portfolio logic is established, the system can be extended into a console-based application for testing and user interaction.
 
-The project uses C++23.
+## Planned Development
 
-Example compilation:
+The project will progress from a core C++ domain model into a complete portfolio management application. Planned features include transaction processing for buying and selling stocks and mutual funds, weighted average buying price calculations, cash balance updates, portfolio valuation, transaction history, and profit/loss tracking.
 
-g++ -std=c++23 src/*.cpp app/main.cpp -Iinclude -o finance_app
+Once the core functionality is stable, the application can be extended with database persistence and a web-based interface. The planned backend stack includes C++ with Crow for REST API development, React with Vite for the frontend, and MySQL for storing investment and transaction data.
 
-Run:
+## Technology Stack
 
-./finance_app
+* **Language:** C++
+* **Programming Concepts:** Object-Oriented Programming, Inheritance, Encapsulation, Dynamic Memory Management, STL Containers
+* **Data Structures:** `unordered_map`, custom structures, class-based domain models
+* **Planned Backend:** C++ with Crow
+* **Planned Frontend:** React.js with Vite
+* **Planned Database:** MySQL
 
-On Windows:
+## Project Goal
 
-finance_app.exe
-Status
-
-Work in progress.
-
-The project is being built incrementally, starting with the core investment classes and gradually moving toward portfolio management, transaction handling, persistence, and market-data integration.
+The goal of this project is to develop a structured finance application while gaining practical experience in C++ software design, financial domain modeling, and backend development. The system is being built incrementally, starting with the core classes and gradually introducing transaction processing, portfolio management, persistence, and web integration.
