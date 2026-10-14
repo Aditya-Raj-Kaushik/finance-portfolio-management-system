@@ -1,25 +1,28 @@
+
 #include "MarketData.h"
 
-Marketdata::Marketdata(){
-    price = 0;
-    volume = 0;
+Marketdata::Marketdata()
+    : price(0), volume(0), currency("") {
 }
 
-
-Marketdata::Marketdata( float price,long int volume){
-    this->price = price;
-    this->volume = volume;
+Marketdata::Marketdata(
+    float price,
+    long int volume,
+    const std::string& currency
+) : price(price), volume(volume), currency(currency) {
 }
 
+Marketdata::~Marketdata() {
+}
 
-Marketdata::~Marketdata(){}
-
-
-float Marketdata::getPrice(){
+float Marketdata::getPrice() {
     return price;
 }
 
-
-long int Marketdata::getVolume(){
+long int Marketdata::getVolume() {
     return volume;
+}
+
+std::string Marketdata::getCurrency() {
+    return currency;
 }

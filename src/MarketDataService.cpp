@@ -5,7 +5,6 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdlib>
-#include <iostream>
 #include <stdexcept>
 #include <string>
 
@@ -104,6 +103,13 @@ Marketdata MarketDataService::getMarketData(
         );
     }
 
+    if (!data.contains("currency") ||
+        !data["currency"].is_string()) {
+        throw runtime_error(
+            "API response does not contain a valid currency."
+        );
+    }
+
     try {
         float price = stof(data["close"].get<string>());
 
@@ -114,11 +120,13 @@ Marketdata MarketDataService::getMarketData(
             volume = stol(data["volume"].get<string>());
         }
 
+        string currency = data["currency"].get<string>();
+
         if (price <= 0) {
             throw runtime_error("Invalid price received.");
         }
 
-        return Marketdata(price, volume);
+        return Marketdata(price, volume, currency);
 
     } catch (const json::exception&) {
         throw runtime_error("Invalid market data fields.");
