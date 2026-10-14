@@ -1,0 +1,21 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Compiled executables
+*.exe
+*.o
+*.obj
+
+# Build directories
+build/
+out/
+
+# IDE and editor files
+.vscode/
+.idea/
+
+# Temporary API test files
+market_data_test.cpp
+market_data_test.exe

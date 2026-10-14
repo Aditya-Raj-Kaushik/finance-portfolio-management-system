@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdlib>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 
@@ -22,7 +23,69 @@ static size_t writeCallback(
     return size * count;
 }
 
+// Loads TWELVE_DATA_API_KEY from .env if it is not already set.
+static void loadEnvFile() {
+    const char* existingKey = getenv("TWELVE_DATA_API_KEY");
+
+    if (existingKey != nullptr && existingKey[0] != '\0') {
+        return;
+    }
+
+    ifstream file(".env");
+
+    if (!file.is_open()) {
+        return;
+    }
+
+    string line;
+    const string prefix = "TWELVE_DATA_API_KEY=";
+
+    while (getline(file, line)) {
+        // Ignore empty lines and comments.
+        if (line.empty() || line[0] == '#') {
+            continue;
+        }
+
+        // Find the API key entry.
+        if (line.rfind(prefix, 0) != 0) {
+            continue;
+        }
+
+        string value = line.substr(prefix.length());
+
+        // Trim surrounding whitespace.
+        const size_t first = value.find_first_not_of(" \t\r\n");
+
+        if (first == string::npos) {
+            continue;
+        }
+
+        const size_t last = value.find_last_not_of(" \t\r\n");
+        value = value.substr(first, last - first + 1);
+
+        // Allow optional single or double quotes.
+        if (value.size() >= 2 &&
+            ((value.front() == '"' && value.back() == '"') ||
+             (value.front() == '\'' && value.back() == '\''))) {
+            value = value.substr(1, value.size() - 2);
+        }
+
+        if (value.empty()) {
+            continue;
+        }
+
+#ifdef _WIN32
+        _putenv_s("TWELVE_DATA_API_KEY", value.c_str());
+#else
+        setenv("TWELVE_DATA_API_KEY", value.c_str(), 0);
+#endif
+
+        return;
+    }
+}
+
 MarketDataService::MarketDataService() {
+    loadEnvFile();
 }
 
 Marketdata MarketDataService::getMarketData(
@@ -32,7 +95,8 @@ Marketdata MarketDataService::getMarketData(
 
     if (apiKey == nullptr || string(apiKey).empty()) {
         throw runtime_error(
-            "TWELVE_DATA_API_KEY environment variable is not set."
+            "TWELVE_DATA_API_KEY is not set. "
+            "Check your .env file in the project root."
         );
     }
 
@@ -79,7 +143,8 @@ Marketdata MarketDataService::getMarketData(
 
     try {
         data = json::parse(response);
-    } catch (const json::exception&) {
+    }
+    catch (const json::exception&) {
         throw runtime_error("Invalid JSON received from the API.");
     }
 
@@ -127,12 +192,14 @@ Marketdata MarketDataService::getMarketData(
         }
 
         return Marketdata(price, volume, currency);
-
-    } catch (const json::exception&) {
+    }
+    catch (const json::exception&) {
         throw runtime_error("Invalid market data fields.");
-    } catch (const invalid_argument&) {
+    }
+    catch (const invalid_argument&) {
         throw runtime_error("Could not convert market data values.");
-    } catch (const out_of_range&) {
+    }
+    catch (const out_of_range&) {
         throw runtime_error("Market data value is out of range.");
     }
 }
