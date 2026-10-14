@@ -4,13 +4,10 @@
 #include <string>
 #include "MarketData.h"
 
-using namespace std;
-
 class MarketDataService {
 public:
     MarketDataService();
-
-    Marketdata getMarketData(const string& symbol);
+    Marketdata getMarketData(const std::string& symbol);
 };
 
 #endif
