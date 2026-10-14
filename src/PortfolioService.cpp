@@ -1,14 +1,15 @@
 #include "PortfolioService.h"
-#include <iostream>
-#include "PortfolioService.h"
 #include "Stock.h"
 #include "Position.h"
 #include "Fundamentals.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <exception>
 #include <iostream>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 using namespace std;
@@ -57,6 +58,7 @@ void PortfolioService::withdrawCash() {
 
 
 
+
 void PortfolioService::buyStock() {
     std::string symbol;
     int quantity;
@@ -74,6 +76,7 @@ void PortfolioService::buyStock() {
     );
 
     std::cout << "Enter quantity: ";
+
     if (!(std::cin >> quantity) || quantity <= 0) {
         std::cout << "Invalid quantity.\n";
         std::cin.clear();
@@ -82,37 +85,39 @@ void PortfolioService::buyStock() {
     }
 
     try {
-        // Fetch the latest available quote.
+        // Fetch the stock's quote in its native currency.
         Marketdata marketData =
             marketDataService.getMarketData(symbol);
 
-        double price = marketData.getPrice();
-        double totalCost = price * quantity;
+        double nativePrice = marketData.getPrice();
+        std::string currency = marketData.getCurrency();
 
-        if (price <= 0 || totalCost <= 0) {
-            std::cout << "Invalid market price.\n";
+        if (nativePrice <= 0.0) {
+            std::cout << "Invalid stock price.\n";
             return;
         }
 
-        // Portfolio cash is currently denominated in INR.
-        if (marketData.getCurrency() != "INR") {
-            std::cout
-                << "Purchase rejected: this portfolio currently "
-                << "supports INR-denominated stocks only.\n"
-                << "Received quote currency: "
-                << marketData.getCurrency() << '\n';
+        // Convert the native quote currency into INR.
+        double exchangeRate =
+            marketDataService.getExchangeRate(currency, "INR");
+
+        double priceInINR = nativePrice * exchangeRate;
+        double totalCost = priceInINR * quantity;
+
+        if (!std::isfinite(totalCost) || totalCost <= 0.0) {
+            std::cout << "Invalid purchase cost.\n";
             return;
         }
 
         if (portfolio.getBalance() < totalCost) {
             std::cout << "Insufficient cash balance.\n";
-            std::cout << "Required: ₹" << totalCost << '\n';
-            std::cout << "Available: ₹"
+            std::cout << "Required: INR " << totalCost << '\n';
+            std::cout << "Available: INR "
                       << portfolio.getBalance() << '\n';
             return;
         }
 
-        // Stock owns a copy of the supplied symbol.
+        // Prepare the stock object.
         std::vector<char> symbolBuffer(
             symbol.begin(), symbol.end()
         );
@@ -133,7 +138,7 @@ void PortfolioService::buyStock() {
             positions.getPosition(symbol);
 
         int newQuantity = quantity;
-        double averagePrice = price;
+        double averagePrice = priceInINR;
 
         if (existing != nullptr) {
             newQuantity += existing->qty;
@@ -145,30 +150,38 @@ void PortfolioService::buyStock() {
                 / newQuantity;
         }
 
-        // Deduct cash only after validating the quote and balance.
-        if (!portfolio.withdraw(totalCost)) {
-            std::cout << "Purchase failed during cash deduction.\n";
-            return;
-        }
-
         Position updatedPosition(
             stock,
             static_cast<float>(averagePrice),
             newQuantity
         );
 
+        // Update the position before deducting cash.
+        // If insertion throws, the cash balance remains unchanged.
         positions.addPosition(symbol, updatedPosition);
+
+        if (!portfolio.withdraw(totalCost)) {
+            std::cout
+                << "Purchase failed during cash deduction.\n";
+            return;
+        }
 
         std::cout << "\nStock purchased successfully!\n";
         std::cout << "Symbol: " << symbol << '\n';
         std::cout << "Quantity purchased: " << quantity << '\n';
-        std::cout << "Execution price: ₹" << price << '\n';
-        std::cout << "Total cost: ₹" << totalCost << '\n';
+        std::cout << "Stock price: "
+                  << nativePrice << ' ' << currency << '\n';
+        std::cout << "Exchange rate: 1 " << currency
+                  << " = " << exchangeRate << " INR\n";
+        std::cout << "Price per share in INR: "
+                  << priceInINR << '\n';
+        std::cout << "Total cost in INR: "
+                  << totalCost << '\n';
         std::cout << "Total shares held: "
                   << newQuantity << '\n';
-        std::cout << "Average buy price: ₹"
+        std::cout << "Average buy cost per share in INR: "
                   << averagePrice << '\n';
-        std::cout << "Remaining cash: ₹"
+        std::cout << "Remaining cash in INR: "
                   << portfolio.getBalance() << '\n';
     }
     catch (const std::exception& e) {
@@ -176,7 +189,6 @@ void PortfolioService::buyStock() {
                   << e.what() << '\n';
     }
 }
-
 
 
 
