@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <iomanip>
 
 using namespace std;
 
@@ -18,11 +19,93 @@ using namespace std;
 PortfolioService::PortfolioService():portfolio(50000.0){}
 
 
-void PortfolioService::viewPortfolio(){
-    cout << "\n========== PORTFOLIO ==========\n";
-    cout << "Cash Balance: ₹"<< portfolio.getBalance() << endl;
-    cout << "===============================\n";
+
+void PortfolioService::viewPortfolio() {
+    cout << "\n========== PORTFOLIO SUMMARY ==========\n";
+    cout << "Available Cash: INR " << portfolio.getBalance() << '\n';
+    cout << fixed << setprecision(2);
+
+    StockPosition& stockPositions = portfolio.getStockPositions();
+    const auto& positions = stockPositions.getAllPositions();
+
+    double totalInvested = 0.0;
+    double totalMarketValue = 0.0;
+
+    if (positions.empty()) {
+        cout << "No stock holdings yet.\n";
+    }
+
+    for (const auto& entry : positions) {
+        const string& symbol = entry.first;
+        const Position& position = entry.second;
+
+        try {
+            Marketdata marketData =
+                marketDataService.getMarketData(symbol);
+
+            double nativePrice = marketData.getPrice();
+            string currency = marketData.getCurrency();
+
+            if (!isfinite(nativePrice) || nativePrice <= 0.0) {
+                cout << "\n" << symbol
+                     << ": Invalid market price; skipped.\n";
+                continue;
+            }
+
+            double exchangeRate =
+                marketDataService.getExchangeRate(currency, "INR");
+
+            if (!isfinite(exchangeRate) || exchangeRate <= 0.0) {
+                cout << "\n" << symbol
+                     << ": Invalid exchange rate; skipped.\n";
+                continue;
+            }
+
+            double currentPriceINR = nativePrice * exchangeRate;
+            double investedAmount =
+                static_cast<double>(position.avg_buy_price)
+                * position.qty;
+            double currentValue = currentPriceINR * position.qty;
+            double unrealizedPnL = currentValue - investedAmount;
+
+            totalInvested += investedAmount;
+            totalMarketValue += currentValue;
+
+            cout << "\n---------------------------------------\n";
+            cout << "Symbol: " << symbol << '\n';
+            cout << "Quantity: " << position.qty << '\n';
+            cout << "Average Buy Price: INR "
+                 << position.avg_buy_price << '\n';
+            cout << "Current Market Price: "
+                 << nativePrice << ' ' << currency << '\n';
+            cout << "Current Price in INR: "
+                 << currentPriceINR << '\n';
+            cout << "Invested Amount: INR "
+                 << investedAmount << '\n';
+            cout << "Current Market Value: INR "
+                 << currentValue << '\n';
+            cout << "Unrealized P/L: INR "
+                 << unrealizedPnL << '\n';
+        }
+        catch (const exception& e) {
+            cout << "\n" << symbol
+                 << ": Unable to fetch valuation: "
+                 << e.what() << '\n';
+        }
+    }
+
+    cout << "\n============== TOTALS =================\n";
+    cout << "Total Invested: INR " << totalInvested << '\n';
+    cout << "Current Stock Value: INR "
+         << totalMarketValue << '\n';
+    cout << "Unrealized P/L: INR "
+         << totalMarketValue - totalInvested << '\n';
+    cout << "Cash Balance: INR " << portfolio.getBalance() << '\n';
+    cout << "Total Portfolio Value: INR "
+         << portfolio.getBalance() + totalMarketValue << '\n';
+    cout << "=======================================\n";
 }
+
 
 
 

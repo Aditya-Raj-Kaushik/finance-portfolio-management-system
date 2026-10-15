@@ -17,6 +17,9 @@ public:
     void addPosition(string symbol, Position position);
     void removePosition(string symbol);
     Position* getPosition(string symbol);
+    
+const unordered_map<string, Position>& getAllPositions() const;
+
 
 };
 

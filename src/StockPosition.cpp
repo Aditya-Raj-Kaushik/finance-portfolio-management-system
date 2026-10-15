@@ -16,3 +16,9 @@ Position* StockPosition::getPosition(string symbol) {
     return nullptr;
 
 }
+
+
+const unordered_map<string, Position>&
+StockPosition::getAllPositions() const {
+    return positions;
+}
