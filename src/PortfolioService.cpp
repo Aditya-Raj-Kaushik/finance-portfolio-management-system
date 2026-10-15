@@ -194,12 +194,10 @@ void PortfolioService::sellStock() {
     }
 
     try {
-        StockPosition& positions =
-            portfolio.getStockPositions();
+        StockPosition& positions = portfolio.getStockPositions();
 
         Position* existing = positions.getPosition(symbol);
 
-        // Validate ownership before making an API request.
         if (existing == nullptr || existing->qty <= 0) {
             cout << "You do not own any shares of "
                  << symbol << ".\n";
@@ -213,13 +211,10 @@ void PortfolioService::sellStock() {
             return;
         }
 
-        // Save the required values before modifying the position.
         const int oldQuantity = existing->qty;
         const double averageBuyPrice = existing->avg_buy_price;
 
-        // Fetch the latest available quote.
-        Marketdata marketData =
-            marketDataService.getMarketData(symbol);
+        Marketdata marketData = marketDataService.getMarketData(symbol);
 
         const double nativePrice = marketData.getPrice();
         const string currency = marketData.getCurrency();
@@ -229,7 +224,6 @@ void PortfolioService::sellStock() {
             return;
         }
 
-        // Convert the sale price into INR.
         const double exchangeRate =
             marketDataService.getExchangeRate(currency, "INR");
 
@@ -242,50 +236,34 @@ void PortfolioService::sellStock() {
             return;
         }
 
-        // Calculate realized profit/loss using average cost.
-        const double costBasis =
-            averageBuyPrice * quantity;
+        const double costBasis = averageBuyPrice * quantity;
 
         const double realizedPnL = proceeds - costBasis;
 
         const int remainingQuantity = oldQuantity - quantity;
 
-        // Update the holding or remove it if fully sold.
         if (remainingQuantity == 0) {
             positions.removePosition(symbol);
         }
         else {
-            Position updatedPosition(
-                existing->stk,
-                static_cast<float>(averageBuyPrice),
-                remainingQuantity
-            );
+            Position updatedPosition(existing->stk,static_cast<float>(averageBuyPrice),remainingQuantity);
 
             positions.addPosition(symbol, updatedPosition);
         }
 
-        // Credit the sale proceeds to the INR cash balance.
         portfolio.deposit(proceeds);
 
         cout << "\n========== STOCK SOLD ==========\n";
         cout << "Symbol: " << symbol << '\n';
         cout << "Quantity sold: " << quantity << '\n';
-        cout << "Market price: "
-             << nativePrice << ' ' << currency << '\n';
-        cout << "Exchange rate: 1 " << currency
-             << " = " << exchangeRate << " INR\n";
-        cout << "Sale price per share (INR): "
-             << priceInINR << '\n';
-        cout << "Total proceeds (INR): "
-             << proceeds << '\n';
-        cout << "Cost basis (INR): "
-             << costBasis << '\n';
-        cout << "Realized P/L (INR): "
-             << realizedPnL << '\n';
-        cout << "Remaining shares: "
-             << remainingQuantity << '\n';
-        cout << "Cash balance (INR): "
-             << portfolio.getBalance() << '\n';
+        cout << "Market price: "<< nativePrice << ' ' << currency << '\n';
+        cout << "Exchange rate: 1 " << currency<< " = " << exchangeRate << " INR\n";
+        cout << "Sale price per share (INR): "<< priceInINR << '\n';
+        cout << "Total proceeds (INR): "<< proceeds << '\n';
+        cout << "Cost basis (INR): "<< costBasis << '\n';
+        cout << "Realized P/L (INR): "<< realizedPnL << '\n';
+        cout << "Remaining shares: "<< remainingQuantity << '\n';
+        cout << "Cash balance (INR): "<< portfolio.getBalance() << '\n';
         cout << "================================\n";
     }
     catch (const exception& e) {
