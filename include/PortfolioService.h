@@ -24,6 +24,7 @@ public:
     void sellMutualFund();
 
     void viewTransactions();
+    void searchStock();
 };
 
 #endif

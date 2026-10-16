@@ -372,3 +372,60 @@ void PortfolioService::sellMutualFund() {
 void PortfolioService::viewTransactions() {
     cout << "\nTransaction history will be implemented next.\n";
 }
+
+
+
+void PortfolioService::searchStock() {
+    string symbol;
+
+    cout << "\nEnter stock symbol to search: ";
+    cin >> symbol;
+
+    transform(
+        symbol.begin(),
+        symbol.end(),
+        symbol.begin(),
+        [](unsigned char c) {
+            return static_cast<char>(toupper(c));
+        }
+    );
+
+    try {
+        Marketdata marketData =
+            marketDataService.getMarketData(symbol);
+
+        double nativePrice = marketData.getPrice();
+        string currency = marketData.getCurrency();
+        long int volume = marketData.getVolume();
+
+        if (!isfinite(nativePrice) || nativePrice <= 0.0) {
+            cout << "Invalid market price received.\n";
+            return;
+        }
+
+        double exchangeRate =
+            marketDataService.getExchangeRate(currency, "INR");
+
+        if (!isfinite(exchangeRate) || exchangeRate <= 0.0) {
+            cout << "Invalid exchange rate received.\n";
+            return;
+        }
+
+        double priceInINR = nativePrice * exchangeRate;
+
+        cout << "\n========== STOCK QUOTE ==========\n";
+        cout << "Symbol: " << symbol << '\n';
+        cout << "Quoted Price: " << nativePrice
+             << ' ' << currency << '\n';
+        cout << "Trading Volume: " << volume << '\n';
+        cout << "Exchange Rate: 1 " << currency
+             << " = " << exchangeRate << " INR\n";
+        cout << "Approximate Price in INR: "
+             << priceInINR << '\n';
+        cout << "=================================\n";
+    }
+    catch (const exception& e) {
+        cout << "Unable to retrieve stock quote: "
+             << e.what() << '\n';
+    }
+}
