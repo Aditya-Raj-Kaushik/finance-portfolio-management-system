@@ -4,27 +4,29 @@
 #include <curl/curl.h>
 #include <nlohmann/json.hpp>
 
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
+#include <limits>
 #include <stdexcept>
 #include <string>
-#include <cmath>
 
 using namespace std;
 using json = nlohmann::json;
 
-// Stores the HTTP response received from the API.
+// Append HTTP response data.
 static size_t writeCallback(
     char* data,
     size_t size,
     size_t count,
     string* response
 ) {
-    response->append(data, size * count);
-    return size * count;
+    const size_t bytes = size * count;
+    response->append(data, bytes);
+    return bytes;
 }
 
-// Loads TWELVE_DATA_API_KEY from .env if it is not already set.
+// Load the API key from .env only when it is not already set.
 static void loadEnvFile() {
     const char* existingKey = getenv("TWELVE_DATA_API_KEY");
 
@@ -33,7 +35,6 @@ static void loadEnvFile() {
     }
 
     ifstream file(".env");
-
     if (!file.is_open()) {
         return;
     }
@@ -42,29 +43,28 @@ static void loadEnvFile() {
     const string prefix = "TWELVE_DATA_API_KEY=";
 
     while (getline(file, line)) {
-        // Ignore empty lines and comments.
         if (line.empty() || line[0] == '#') {
             continue;
         }
 
-        // Find the API key entry.
         if (line.rfind(prefix, 0) != 0) {
             continue;
         }
 
         string value = line.substr(prefix.length());
 
-        // Trim surrounding whitespace.
-        const size_t first = value.find_first_not_of(" \t\r\n");
+        const size_t first =
+            value.find_first_not_of(" \t\r\n");
 
         if (first == string::npos) {
             continue;
         }
 
-        const size_t last = value.find_last_not_of(" \t\r\n");
+        const size_t last =
+            value.find_last_not_of(" \t\r\n");
+
         value = value.substr(first, last - first + 1);
 
-        // Allow optional single or double quotes.
         if (value.size() >= 2 &&
             ((value.front() == '"' && value.back() == '"') ||
              (value.front() == '\'' && value.back() == '\''))) {
@@ -76,161 +76,78 @@ static void loadEnvFile() {
         }
 
 #ifdef _WIN32
-        _putenv_s("TWELVE_DATA_API_KEY", value.c_str());
+        if (_putenv_s("TWELVE_DATA_API_KEY", value.c_str()) != 0) {
+            throw runtime_error("Could not set the API key environment variable.");
+        }
 #else
-        setenv("TWELVE_DATA_API_KEY", value.c_str(), 0);
+        if (setenv("TWELVE_DATA_API_KEY", value.c_str(), 0) != 0) {
+            throw runtime_error("Could not set the API key environment variable.");
+        }
 #endif
 
         return;
     }
 }
 
+// Retrieve the API key, loading .env whenever necessary.
+static string getApiKey() {
+    loadEnvFile();
 
+    const char* key = getenv("TWELVE_DATA_API_KEY");
 
-double MarketDataService::getExchangeRate(
-    const string& fromCurrency,
-    const string& toCurrency
-) {
-    if (fromCurrency == toCurrency) {
-        return 1.0;
-    }
-
-    const char* apiKey = getenv("TWELVE_DATA_API_KEY");
-
-    if (apiKey == nullptr || string(apiKey).empty()) {
+    if (key == nullptr || key[0] == '\0') {
         throw runtime_error(
-            "TWELVE_DATA_API_KEY is not set."
+            "TWELVE_DATA_API_KEY is not set. "
+            "Check your .env file in the project root."
         );
     }
 
-    CURL* curl = curl_easy_init();
+    return key;
+}
 
-    if (curl == nullptr) {
-        throw runtime_error(
-            "Failed to initialize libcurl for exchange rate."
-        );
+// URL-encode a query parameter using libcurl.
+static string urlEncode(CURL* curl, const string& value) {
+    if (value.size() >
+        static_cast<size_t>(numeric_limits<int>::max())) {
+        throw runtime_error("Query parameter is too long.");
     }
 
-    string response;
+    char* encoded = curl_easy_escape(
+        curl,
+        value.c_str(),
+        static_cast<int>(value.size())
+    );
 
-    string url =
-        "https://api.twelvedata.com/exchange_rate?symbol=" +
-        fromCurrency + "/" + toCurrency +
-        "&apikey=" + apiKey;
-
-    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeCallback);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
-
-    CURLcode result = curl_easy_perform(curl);
-
-    long statusCode = 0;
-    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &statusCode);
-
-    curl_easy_cleanup(curl);
-
-    if (result != CURLE_OK) {
-        throw runtime_error(
-            string("Exchange-rate request failed: ") +
-            curl_easy_strerror(result)
-        );
+    if (encoded == nullptr) {
+        throw runtime_error("Failed to encode URL parameter.");
     }
 
-    if (statusCode != 200) {
-        throw runtime_error(
-            "Exchange-rate API returned HTTP status " +
-            to_string(statusCode)
-        );
-    }
+    string result(encoded);
+    curl_free(encoded);
 
-    json data;
+    return result;
+}
 
-    try {
-        data = json::parse(response);
-    }
-    catch (const json::exception&) {
-        throw runtime_error(
-            "Invalid JSON received from exchange-rate API."
-        );
-    }
-
+// Check Twelve Data API error responses.
+static void checkApiError(const json& data) {
     if (data.contains("status") &&
-        data["status"] == "error") {
-        string message = "Unknown exchange-rate API error.";
+        data["status"].is_string() &&
+        data["status"].get<string>() == "error") {
+
+        string message = "Unknown API error.";
 
         if (data.contains("message") &&
             data["message"].is_string()) {
             message = data["message"].get<string>();
         }
 
-        throw runtime_error(
-            "Twelve Data exchange-rate error: " + message
-        );
-    }
-
-    if (!data.contains("rate")) {
-        throw runtime_error(
-            "Exchange-rate response does not contain a rate."
-        );
-    }
-
-    try {
-        double rate;
-
-        if (data["rate"].is_string()) {
-            rate = stod(data["rate"].get<string>());
-        }
-        else if (data["rate"].is_number()) {
-            rate = data["rate"].get<double>();
-        }
-        else {
-            throw runtime_error(
-                "Exchange rate has an invalid data type."
-            );
-        }
-
-        if (!std::isfinite(rate) || rate <= 0.0) {
-            throw runtime_error(
-                "Invalid exchange rate received."
-            );
-        }
-
-        return rate;
-    }
-    catch (const json::exception&) {
-        throw runtime_error(
-            "Invalid exchange-rate data."
-        );
-    }
-    catch (const invalid_argument&) {
-        throw runtime_error(
-            "Could not convert exchange rate."
-        );
-    }
-    catch (const out_of_range&) {
-        throw runtime_error(
-            "Exchange rate is out of range."
-        );
+        throw runtime_error("Twelve Data error: " + message);
     }
 }
 
-
-MarketDataService::MarketDataService() {
-    loadEnvFile();
-}
-
-Marketdata MarketDataService::getMarketData(
-    const string& symbol
-) {
-    const char* apiKey = getenv("TWELVE_DATA_API_KEY");
-
-    if (apiKey == nullptr || string(apiKey).empty()) {
-        throw runtime_error(
-            "TWELVE_DATA_API_KEY is not set. "
-            "Check your .env file in the project root."
-        );
-    }
+// Send a GET request and parse the JSON response.
+static json fetchJson(const string& endpoint, const string& query) {
+    const string apiKey = getApiKey();
 
     CURL* curl = curl_easy_init();
 
@@ -239,19 +156,29 @@ Marketdata MarketDataService::getMarketData(
     }
 
     string response;
+    string url;
 
-    string url =
-        "https://api.twelvedata.com/quote?symbol=" +
-        symbol +
-        "&apikey=" +
-        apiKey;
+    try {
+        const string encodedQuery = urlEncode(curl, query);
+        const string encodedKey = urlEncode(curl, apiKey);
+
+        url = "https://api.twelvedata.com/" + endpoint +
+              "?symbol=" + encodedQuery +
+              "&apikey=" + encodedKey;
+    }
+    catch (...) {
+        curl_easy_cleanup(curl);
+        throw;
+    }
 
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, writeCallback);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
 
-    CURLcode result = curl_easy_perform(curl);
+    const CURLcode result = curl_easy_perform(curl);
 
     long statusCode = 0;
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &statusCode);
@@ -267,7 +194,8 @@ Marketdata MarketDataService::getMarketData(
 
     if (statusCode != 200) {
         throw runtime_error(
-            "API returned HTTP status " + to_string(statusCode)
+            "Twelve Data returned HTTP status " +
+            to_string(statusCode)
         );
     }
 
@@ -277,61 +205,169 @@ Marketdata MarketDataService::getMarketData(
         data = json::parse(response);
     }
     catch (const json::exception&) {
-        throw runtime_error("Invalid JSON received from the API.");
+        throw runtime_error("Invalid JSON received from Twelve Data.");
     }
 
-    if (data.contains("status") &&
-        data["status"] == "error") {
+    checkApiError(data);
 
-        string message = "Unknown API error.";
+    return data;
+}
 
-        if (data.contains("message") &&
-            data["message"].is_string()) {
-            message = data["message"].get<string>();
-        }
-
-        throw runtime_error("Twelve Data error: " + message);
-    }
-
-    if (!data.contains("close") ||
-        !data["close"].is_string()) {
-        throw runtime_error(
-            "API response does not contain a valid closing price."
-        );
-    }
-
-    if (!data.contains("currency") ||
-        !data["currency"].is_string()) {
-        throw runtime_error(
-            "API response does not contain a valid currency."
-        );
-    }
+// Convert a numeric JSON string or number into a double.
+// Reject malformed strings, NaN, and infinity.
+static double parseFiniteNumber(
+    const json& value,
+    const string& fieldName
+) {
+    double number;
 
     try {
-        float price = stof(data["close"].get<string>());
+        if (value.is_string()) {
+            const string textValue = value.get<string>();
+            size_t parsedCharacters = 0;
 
-        long int volume = 0;
+            number = stod(textValue, &parsedCharacters);
 
-        if (data.contains("volume") &&
-            data["volume"].is_string()) {
-            volume = stol(data["volume"].get<string>());
+            if (parsedCharacters != textValue.size()) {
+                throw runtime_error(
+                    "Invalid numeric value for " + fieldName + "."
+                );
+            }
         }
-
-        string currency = data["currency"].get<string>();
-
-        if (price <= 0) {
-            throw runtime_error("Invalid price received.");
+        else if (value.is_number()) {
+            number = value.get<double>();
         }
-
-        return Marketdata(price, volume, currency);
-    }
-    catch (const json::exception&) {
-        throw runtime_error("Invalid market data fields.");
+        else {
+            throw runtime_error(
+                "Invalid data type for " + fieldName + "."
+            );
+        }
     }
     catch (const invalid_argument&) {
-        throw runtime_error("Could not convert market data values.");
+        throw runtime_error(
+            "Could not parse numeric field: " + fieldName + "."
+        );
     }
     catch (const out_of_range&) {
-        throw runtime_error("Market data value is out of range.");
+        throw runtime_error(
+            "Numeric field is out of range: " + fieldName + "."
+        );
     }
+
+    if (!isfinite(number)) {
+        throw runtime_error(
+            "Non-finite numeric value for " + fieldName + "."
+        );
+    }
+
+    return number;
+}
+
+// Constructor still loads .env, but API methods also initialize the key.
+MarketDataService::MarketDataService() {
+    loadEnvFile();
+}
+
+double MarketDataService::getExchangeRate(
+    const string& fromCurrency,
+    const string& toCurrency
+) {
+    if (fromCurrency.empty() || toCurrency.empty()) {
+        throw runtime_error("Currency codes cannot be empty.");
+    }
+
+    if (fromCurrency == toCurrency) {
+        return 1.0;
+    }
+
+    const string pair = fromCurrency + "/" + toCurrency;
+
+    json data = fetchJson("exchange_rate", pair);
+
+    if (!data.contains("rate")) {
+        throw runtime_error(
+            "Exchange-rate response does not contain a rate."
+        );
+    }
+
+    const double rate =
+        parseFiniteNumber(data["rate"], "exchange rate");
+
+    if (rate <= 0.0) {
+        throw runtime_error("Exchange rate must be positive.");
+    }
+
+    return rate;
+}
+
+Marketdata MarketDataService::getMarketData(
+    const string& symbol
+) {
+    if (symbol.empty()) {
+        throw runtime_error("Stock symbol cannot be empty.");
+    }
+
+    // /price returns the latest available price.
+    json priceData = fetchJson("price", symbol);
+
+    if (!priceData.contains("price")) {
+        throw runtime_error(
+            "Price response does not contain a price."
+        );
+    }
+
+    const double price =
+        parseFiniteNumber(priceData["price"], "price");
+
+    if (price <= 0.0 ||
+        price > numeric_limits<float>::max()) {
+        throw runtime_error(
+            "Price must be positive and within the supported range."
+        );
+    }
+
+    // /quote provides metadata, including currency and volume.
+    json quoteData = fetchJson("quote", symbol);
+
+    if (!quoteData.contains("currency") ||
+        !quoteData["currency"].is_string()) {
+        throw runtime_error(
+            "Quote response does not contain a valid currency."
+        );
+    }
+
+    const string currency =
+        quoteData["currency"].get<string>();
+
+    if (currency.empty()) {
+        throw runtime_error("Currency cannot be empty.");
+    }
+
+    long int volume = 0;
+
+    // Volume may be unavailable for some instruments.
+    if (quoteData.contains("volume") &&
+        !quoteData["volume"].is_null() &&
+        !(quoteData["volume"].is_string() &&
+          quoteData["volume"].get<string>().empty())) {
+
+        const double volumeValue =
+            parseFiniteNumber(quoteData["volume"], "volume");
+
+        if (volumeValue < 0.0 ||
+            volumeValue > numeric_limits<long int>::max() ||
+            floor(volumeValue) != volumeValue) {
+            throw runtime_error(
+                "Volume must be a nonnegative whole number."
+            );
+        }
+
+        volume = static_cast<long int>(volumeValue);
+    }
+
+    return Marketdata(
+        static_cast<float>(price),
+        volume,
+        currency
+    );
 }
