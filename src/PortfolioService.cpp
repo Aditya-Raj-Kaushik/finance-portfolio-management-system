@@ -15,7 +15,10 @@
 
 using namespace std;
 
-PortfolioService::PortfolioService() : portfolio(50000.0) {}
+PortfolioService::PortfolioService()
+    : portfolio(50000.0),
+      nextTransactionId(1) {
+}
 
 void PortfolioService::viewPortfolio()
 {
@@ -369,7 +372,7 @@ void PortfolioService::sellStock()
         const int oldQuantity = existing->qty;
         const double averageBuyPrice = existing->avg_buy_price;
         const Stock originalStock = existing->stk;
-        
+
         if (!isfinite(averageBuyPrice) || averageBuyPrice <= 0.0)
         {
             cout << "Invalid average purchase price.\n";

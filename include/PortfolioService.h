@@ -4,11 +4,19 @@
 
 #include "Portfolio.h"
 #include "MarketDataService.h"
+#include "StockTransaction.h"
+
+#include <vector>
 
 class PortfolioService {
 private:
     Portfolio portfolio;
     MarketDataService marketDataService;
+
+    // Stores completed stock transactions
+    std::vector<StockTransaction> transactions;
+
+    int nextTransactionId;
 
 public:
     PortfolioService();
