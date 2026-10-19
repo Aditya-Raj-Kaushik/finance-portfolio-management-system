@@ -2,6 +2,12 @@
 #include "Stock.h"
 #include "Position.h"
 #include "Fundamentals.h"
+#include "StockTransactions.h"
+
+#include <fstream>
+#include <ctime>
+#include <sstream>
+
 
 #include <algorithm>
 #include <cctype>
@@ -14,6 +20,88 @@
 #include <iomanip>
 
 using namespace std;
+
+
+static int saveStockTransaction(
+    const string& type,
+    const string& symbol,
+    int quantity,
+    double executionPrice
+) {
+    const string filePath = "data/transactions.csv";
+
+    int nextId = 1;
+    ifstream input(filePath);
+    string line;
+
+    getline(input, line);
+
+    while (getline(input, line)) {
+        size_t comma = line.find(',');
+
+        if (comma != string::npos) {
+            try {
+                int id = stoi(line.substr(0, comma));
+                nextId = max(nextId, id + 1);
+            }
+            catch (const exception&) {
+                throw runtime_error(
+                    "Invalid transaction ID in CSV file."
+                );
+            }
+        }
+    }
+
+    input.close();
+
+    const time_t now = time(nullptr);
+    const tm* localTime = localtime(&now);
+
+    if (localTime == nullptr) {
+        throw runtime_error("Unable to generate transaction timestamp.");
+    }
+
+    ostringstream timestamp;
+    timestamp << put_time(localTime, "%Y-%m-%d %H:%M:%S");
+
+    ofstream output(filePath, ios::app);
+
+    if (!output.is_open()) {
+        throw runtime_error(
+            "Cannot open data/transactions.csv. Check that the data folder exists."
+        );
+    }
+
+    const double totalAmount = executionPrice * quantity;
+
+    if (!isfinite(executionPrice) || executionPrice <= 0.0 ||
+        !isfinite(totalAmount) || totalAmount <= 0.0) {
+        throw runtime_error("Invalid transaction amount.");
+    }
+
+    output << nextId << ','
+           << type << ','
+           << symbol << ','
+           << quantity << ','
+           << fixed << setprecision(2) << executionPrice << ','
+           << totalAmount << ','
+           << timestamp.str() << '\n';
+
+    output.flush();
+
+    if (!output) {
+        throw runtime_error("Failed to write transaction to CSV.");
+    }
+
+    output.close();
+
+    if (!output) {
+        throw runtime_error("Failed to close transaction CSV file.");
+    }
+
+    return nextId;
+}
+
 
 PortfolioService::PortfolioService()
     : portfolio(50000.0),
