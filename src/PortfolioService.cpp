@@ -417,6 +417,7 @@ void PortfolioService::buyStock()
     }
 }
 
+
 void PortfolioService::sellStock()
 {
     string symbol;
@@ -474,7 +475,7 @@ void PortfolioService::sellStock()
             return;
         }
 
-        // Fetch market data
+        // 1. Fetch and validate market data.
         Marketdata marketData = marketDataService.getMarketData(symbol);
 
         const double nativePrice = marketData.getPrice();
@@ -486,7 +487,7 @@ void PortfolioService::sellStock()
             return;
         }
 
-        // Validate exchange rate BEFORE calculating proceeds
+        // 2. Fetch and validate exchange rate.
         const double exchangeRate =
             marketDataService.getExchangeRate(currency, "INR");
 
@@ -496,6 +497,7 @@ void PortfolioService::sellStock()
             return;
         }
 
+        // 3. Calculate sale values.
         const double priceInINR = nativePrice * exchangeRate;
         const double proceeds = priceInINR * quantity;
         const double costBasis = averageBuyPrice * quantity;
@@ -517,16 +519,16 @@ void PortfolioService::sellStock()
             return;
         }
 
-        // Prepare the reduced position before modifying holdings
+        // 4. Prepare the updated position.
         Position updatedPosition(
-            existing->stk,
+            originalStock,
             averageBuyPrice,
             remainingQuantity);
 
-        // Record the sale before changing holdings or cash.
+        // 5. Record the sale before modifying holdings or cash.
         saveStockTransaction("SELL", symbol, quantity, priceInINR);
 
-        // Update holdings.
+        // 6. Update holdings.
         if (remainingQuantity == 0)
         {
             positions.removePosition(symbol);
@@ -536,15 +538,14 @@ void PortfolioService::sellStock()
             positions.addPosition(symbol, updatedPosition);
         }
 
-        // Add the sale proceeds.
-        portfolio.deposit(proceeds);
+        // 7. Deposit the proceeds exactly once.
         try
         {
             portfolio.deposit(proceeds);
         }
         catch (...)
         {
-            // Restore the original quantity and average cost.
+            // Restore the original holding if the deposit fails.
             Position originalPosition(
                 originalStock,
                 averageBuyPrice,
@@ -554,6 +555,7 @@ void PortfolioService::sellStock()
             throw;
         }
 
+        // 8. Display the completed sale.
         cout << "\n========== STOCK SOLD ==========\n";
         cout << "Symbol: " << symbol << '\n';
         cout << "Quantity sold: " << quantity << '\n';
@@ -576,6 +578,7 @@ void PortfolioService::sellStock()
         cout << "Stock sale failed: " << e.what() << '\n';
     }
 }
+
 
 void PortfolioService::buyMutualFund()
 {
