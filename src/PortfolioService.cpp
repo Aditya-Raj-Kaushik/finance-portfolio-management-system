@@ -9,7 +9,6 @@
 #include <sstream>
 #include <limits>
 
-
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -22,13 +21,12 @@
 
 using namespace std;
 
-
 static int saveStockTransaction(
-    const string& type,
-    const string& symbol,
+    const string &type,
+    const string &symbol,
     int quantity,
-    double executionPrice
-) {
+    double executionPrice)
+{
     const string filePath = "data/transactions.csv";
 
     int nextId = 1;
@@ -37,18 +35,21 @@ static int saveStockTransaction(
 
     getline(input, line);
 
-    while (getline(input, line)) {
+    while (getline(input, line))
+    {
         size_t comma = line.find(',');
 
-        if (comma != string::npos) {
-            try {
+        if (comma != string::npos)
+        {
+            try
+            {
                 int id = stoi(line.substr(0, comma));
                 nextId = max(nextId, id + 1);
             }
-            catch (const exception&) {
+            catch (const exception &)
+            {
                 throw runtime_error(
-                    "Invalid transaction ID in CSV file."
-                );
+                    "Invalid transaction ID in CSV file.");
             }
         }
     }
@@ -56,9 +57,10 @@ static int saveStockTransaction(
     input.close();
 
     const time_t now = time(nullptr);
-    const tm* localTime = localtime(&now);
+    const tm *localTime = localtime(&now);
 
-    if (localTime == nullptr) {
+    if (localTime == nullptr)
+    {
         throw runtime_error("Unable to generate transaction timestamp.");
     }
 
@@ -67,16 +69,17 @@ static int saveStockTransaction(
 
     ofstream output(filePath, ios::app);
 
-    if (!output.is_open()) {
+    if (!output.is_open())
+    {
         throw runtime_error(
-            "Cannot open data/transactions.csv. Check that the data folder exists."
-        );
+            "Cannot open data/transactions.csv. Check that the data folder exists.");
     }
 
     const double totalAmount = executionPrice * quantity;
 
     if (!isfinite(executionPrice) || executionPrice <= 0.0 ||
-        !isfinite(totalAmount) || totalAmount <= 0.0) {
+        !isfinite(totalAmount) || totalAmount <= 0.0)
+    {
         throw runtime_error("Invalid transaction amount.");
     }
 
@@ -90,23 +93,25 @@ static int saveStockTransaction(
 
     output.flush();
 
-    if (!output) {
+    if (!output)
+    {
         throw runtime_error("Failed to write transaction to CSV.");
     }
 
     output.close();
 
-    if (!output) {
+    if (!output)
+    {
         throw runtime_error("Failed to close transaction CSV file.");
     }
 
     return nextId;
 }
 
-
 PortfolioService::PortfolioService()
     : portfolio(50000.0),
-      nextTransactionId(1) {
+      nextTransactionId(1)
+{
 }
 
 void PortfolioService::viewPortfolio()
@@ -380,6 +385,7 @@ void PortfolioService::buyStock()
         try
         {
             positions.addPosition(symbol, updatedPosition);
+            saveStockTransaction("BUY", symbol, quantity, priceInINR);
         }
         catch (...)
         {
@@ -517,8 +523,10 @@ void PortfolioService::sellStock()
             averageBuyPrice,
             remainingQuantity);
 
-        // Update holdings, then deposit proceeds.
-        // If the deposit fails, restore the original position.
+        // Record the sale before changing holdings or cash.
+        saveStockTransaction("SELL", symbol, quantity, priceInINR);
+
+        // Update holdings.
         if (remainingQuantity == 0)
         {
             positions.removePosition(symbol);
@@ -528,6 +536,8 @@ void PortfolioService::sellStock()
             positions.addPosition(symbol, updatedPosition);
         }
 
+        // Add the sale proceeds.
+        portfolio.deposit(proceeds);
         try
         {
             portfolio.deposit(proceeds);
@@ -579,7 +589,81 @@ void PortfolioService::sellMutualFund()
 
 void PortfolioService::viewTransactions()
 {
-    cout << "\nTransaction history will be implemented next.\n";
+    const string filePath = "data/transactions.csv";
+    ifstream input(filePath);
+
+    if (!input.is_open())
+    {
+        cout << "\nNo transaction history found.\n";
+        cout << "Expected file: " << filePath << '\n';
+        return;
+    }
+
+    string line;
+
+    // Skip the CSV header.
+    if (!getline(input, line))
+    {
+        cout << "\nTransaction history is empty.\n";
+        return;
+    }
+
+    cout << "\n================ TRANSACTION HISTORY ================\n";
+    cout << left
+         << setw(5) << "ID"
+         << setw(8) << "Type"
+         << setw(10) << "Symbol"
+         << setw(10) << "Qty"
+         << setw(18) << "Price (INR)"
+         << setw(18) << "Total (INR)"
+         << "Timestamp\n";
+
+    cout << string(100, '-') << '\n';
+
+    bool found = false;
+
+    while (getline(input, line))
+    {
+        if (line.empty())
+        {
+            continue;
+        }
+
+        istringstream row(line);
+
+        string id, type, symbol, quantity;
+        string executionPrice, totalAmount, timestamp;
+
+        if (!getline(row, id, ',') ||
+            !getline(row, type, ',') ||
+            !getline(row, symbol, ',') ||
+            !getline(row, quantity, ',') ||
+            !getline(row, executionPrice, ',') ||
+            !getline(row, totalAmount, ',') ||
+            !getline(row, timestamp))
+        {
+            cout << "Skipping malformed CSV row: " << line << '\n';
+            continue;
+        }
+
+        cout << left
+             << setw(5) << id
+             << setw(8) << type
+             << setw(10) << symbol
+             << setw(10) << quantity
+             << setw(18) << executionPrice
+             << setw(18) << totalAmount
+             << timestamp << '\n';
+
+        found = true;
+    }
+
+    if (!found)
+    {
+        cout << "No transactions recorded yet.\n";
+    }
+
+    cout << "=====================================================\n";
 }
 
 void PortfolioService::searchStock()
