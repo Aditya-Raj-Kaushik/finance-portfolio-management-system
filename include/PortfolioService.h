@@ -4,7 +4,7 @@
 
 #include "Portfolio.h"
 #include "MarketDataService.h"
-#include "StockTransaction.h"
+#include "StockTransactions.h"
 
 #include <vector>
 
