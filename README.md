@@ -50,3 +50,23 @@ Once the core functionality is stable, the application can be extended with data
 ## Project Goal
 
 The goal of this project is to develop a structured finance application while gaining practical experience in C++ software design, financial domain modeling, and backend development. The system is being built incrementally, starting with the core classes and gradually introducing transaction processing, portfolio management, persistence, and web integration.
+
+
+## Transaction History
+
+The application supports CSV-based transaction history for recording stock trades.
+
+### Features
+- Records stock buy and sell transactions.
+- Stores transaction IDs, transaction type, stock symbol, quantity, execution price, and total amount.
+- Adds a timestamp to each transaction.
+- Appends new records to a CSV file to preserve existing history.
+- Uses `data/transactions.csv` for transaction storage.
+
+### CSV Storage Format
+
+```csv
+transaction_id,type,symbol,quantity,execution_price_inr,total_amount_inr,timestamp
+```
+
+**Note:** Transaction history is stored locally in a CSV file. Cash balances and portfolio holdings are not persisted between application runs yet.
