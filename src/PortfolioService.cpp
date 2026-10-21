@@ -241,85 +241,83 @@ void PortfolioService::withdrawCash()
     }
 }
 
+
 void PortfolioService::buyStock()
 {
-    std::string symbol;
+    string symbol;
     int quantity;
 
-    std::cout << "\nEnter stock symbol: ";
-    std::cin >> symbol;
+    cout << "\nEnter stock symbol: ";
+    cin >> symbol;
 
-    std::transform(
+    transform(
         symbol.begin(),
         symbol.end(),
         symbol.begin(),
         [](unsigned char c)
         {
-            return static_cast<char>(std::toupper(c));
+            return static_cast<char>(toupper(c));
         });
 
-    std::cout << "Enter quantity: ";
+    cout << "Enter quantity: ";
 
-    if (!(std::cin >> quantity) || quantity <= 0)
+    if (!(cin >> quantity) || quantity <= 0)
     {
-        std::cout << "Invalid quantity.\n";
-        std::cin.clear();
-        std::cin.ignore(10000, '\n');
+        cout << "Invalid quantity.\n";
+        cin.clear();
+        cin.ignore(10000, '\n');
         return;
     }
 
     try
     {
-        // 1. Fetch market data
+        // 1. Fetch market data.
         Marketdata marketData =
             marketDataService.getMarketData(symbol);
 
         const double nativePrice = marketData.getPrice();
-        const std::string currency = marketData.getCurrency();
+        const string currency = marketData.getCurrency();
 
-        // 2. Validate market price
-        if (!std::isfinite(nativePrice) || nativePrice <= 0.0)
+        if (!isfinite(nativePrice) || nativePrice <= 0.0)
         {
-            std::cout << "Invalid stock price.\n";
+            cout << "Invalid stock price.\n";
             return;
         }
 
-        // 3. Fetch and validate exchange rate
+        // 2. Fetch and validate exchange rate.
         const double exchangeRate =
             marketDataService.getExchangeRate(currency, "INR");
 
-        if (!std::isfinite(exchangeRate) || exchangeRate <= 0.0)
+        if (!isfinite(exchangeRate) || exchangeRate <= 0.0)
         {
-            std::cout << "Invalid exchange rate.\n";
+            cout << "Invalid exchange rate.\n";
             return;
         }
 
-        // 4. Calculate and validate purchase cost
+        // 3. Calculate purchase cost.
         const double priceInINR = nativePrice * exchangeRate;
         const double totalCost = priceInINR * quantity;
 
-        if (!std::isfinite(priceInINR) || priceInINR <= 0.0 ||
-            !std::isfinite(totalCost) || totalCost <= 0.0)
+        if (!isfinite(priceInINR) || priceInINR <= 0.0 ||
+            !isfinite(totalCost) || totalCost <= 0.0)
         {
-            std::cout << "Invalid purchase cost.\n";
+            cout << "Invalid purchase cost.\n";
             return;
         }
 
         const double availableBalance = portfolio.getBalance();
 
-        if (!std::isfinite(availableBalance) ||
+        if (!isfinite(availableBalance) ||
             availableBalance < totalCost)
         {
-            std::cout << "Insufficient cash balance.\n";
-            std::cout << "Required: INR " << totalCost << '\n';
-            std::cout << "Available: INR "
-                      << availableBalance << '\n';
+            cout << "Insufficient cash balance.\n";
+            cout << "Required: INR " << totalCost << '\n';
+            cout << "Available: INR " << availableBalance << '\n';
             return;
         }
 
-        // 5. Prepare stock and the updated position
-        std::vector<char> symbolBuffer(
-            symbol.begin(), symbol.end());
+        // 4. Prepare the stock object.
+        vector<char> symbolBuffer(symbol.begin(), symbol.end());
         symbolBuffer.push_back('\0');
 
         Stock stock(
@@ -332,16 +330,34 @@ void PortfolioService::buyStock()
         StockPosition &positions = portfolio.getStockPositions();
         Position *existing = positions.getPosition(symbol);
 
+        // Save the previous position for rollback.
+        const bool hadExistingPosition = (existing != nullptr);
+
+        Position originalPosition;
+
+        if (hadExistingPosition)
+        {
+            if (existing->qty <= 0 ||
+                !isfinite(existing->avg_buy_price) ||
+                existing->avg_buy_price <= 0.0)
+            {
+                cout << "Existing stock position is invalid.\n";
+                return;
+            }
+
+            originalPosition = *existing;
+        }
+
+        // 5. Calculate updated quantity and average purchase price.
         int newQuantity = quantity;
         double averagePrice = priceInINR;
 
-        if (existing != nullptr)
+        if (hadExistingPosition)
         {
-            // Prevent integer overflow when adding shares
-            if (existing->qty < 0 ||
-                quantity > std::numeric_limits<int>::max() - existing->qty)
+            if (quantity >
+                numeric_limits<int>::max() - existing->qty)
             {
-                std::cout << "Total share quantity is too large.\n";
+                cout << "Total share quantity is too large.\n";
                 return;
             }
 
@@ -352,19 +368,18 @@ void PortfolioService::buyStock()
 
             const double combinedCost = existingCost + totalCost;
 
-            if (!std::isfinite(existingCost) ||
-                !std::isfinite(combinedCost) ||
-                newQuantity <= 0)
+            if (!isfinite(existingCost) ||
+                !isfinite(combinedCost))
             {
-                std::cout << "Invalid updated position value.\n";
+                cout << "Invalid updated position value.\n";
                 return;
             }
 
             averagePrice = combinedCost / newQuantity;
 
-            if (!std::isfinite(averagePrice) || averagePrice <= 0.0)
+            if (!isfinite(averagePrice) || averagePrice <= 0.0)
             {
-                std::cout << "Invalid average purchase price.\n";
+                cout << "Invalid average purchase price.\n";
                 return;
             }
         }
@@ -374,48 +389,70 @@ void PortfolioService::buyStock()
             averagePrice,
             newQuantity);
 
-        // 6. Deduct cash before committing the new holding
-        if (!portfolio.withdraw(totalCost))
-        {
-            std::cout << "Purchase failed during cash deduction.\n";
-            return;
-        }
+        // 6. Write the transaction before changing portfolio state.
+        // If CSV writing fails, cash and holdings remain unchanged.
+        const int transactionId =
+            saveStockTransaction("BUY", symbol, quantity, priceInINR);
 
-        // 7. Update the holding; restore cash if this operation fails
+        // 7. Update holdings and deduct cash.
         try
         {
             positions.addPosition(symbol, updatedPosition);
-            saveStockTransaction("BUY", symbol, quantity, priceInINR);
+
+            if (!portfolio.withdraw(totalCost))
+            {
+                throw runtime_error(
+                    "Unable to deduct purchase amount.");
+            }
         }
         catch (...)
         {
-            portfolio.deposit(totalCost);
+            // Attempt to restore the previous holding.
+            try
+            {
+                if (hadExistingPosition)
+                {
+                    positions.addPosition(symbol, originalPosition);
+                }
+                else
+                {
+                    positions.removePosition(symbol);
+                }
+            }
+            catch (...)
+            {
+                // Preserve the original exception.
+            }
+
             throw;
         }
 
-        // 8. Report successful purchase
-        std::cout << "\n========== STOCK PURCHASED ==========\n";
-        std::cout << "Symbol: " << symbol << '\n';
-        std::cout << "Quantity purchased: " << quantity << '\n';
-        std::cout << "Stock price: " << nativePrice
-                  << ' ' << currency << '\n';
-        std::cout << "Exchange rate: 1 " << currency
-                  << " = " << exchangeRate << " INR\n";
-        std::cout << "Price per share in INR: " << priceInINR << '\n';
-        std::cout << "Total cost in INR: " << totalCost << '\n';
-        std::cout << "Total shares held: " << newQuantity << '\n';
-        std::cout << "Average buy cost per share in INR: "
-                  << averagePrice << '\n';
-        std::cout << "Remaining cash in INR: "
-                  << portfolio.getBalance() << '\n';
-        std::cout << "=====================================\n";
+        // 8. Display the successful purchase.
+        cout << fixed << setprecision(2);
+        cout << "\n========== STOCK PURCHASED ==========\n";
+        cout << "Transaction ID: " << transactionId << '\n';
+        cout << "Symbol: " << symbol << '\n';
+        cout << "Quantity purchased: " << quantity << '\n';
+        cout << "Stock price: " << nativePrice
+             << ' ' << currency << '\n';
+        cout << "Exchange rate: 1 " << currency
+             << " = " << exchangeRate << " INR\n";
+        cout << "Price per share in INR: " << priceInINR << '\n';
+        cout << "Total cost in INR: " << totalCost << '\n';
+        cout << "Total shares held: " << newQuantity << '\n';
+        cout << "Average buy cost per share in INR: "
+             << averagePrice << '\n';
+        cout << "Remaining cash in INR: "
+             << portfolio.getBalance() << '\n';
+        cout << "=====================================\n";
     }
-    catch (const std::exception &e)
+    catch (const exception &e)
     {
-        std::cout << "Stock purchase failed: "
-                  << e.what() << '\n';
+        cout << "Stock purchase failed: "
+             << e.what() << '\n';
     }
 }
+
 
 
 void PortfolioService::sellStock()

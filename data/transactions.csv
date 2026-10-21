@@ -1,1 +1,4 @@
-transaction_id,type,symbol,quantity,execution_price_inr,total_amount_inr,timestamp
+transaction_id,type,symbol,quantity,execution_price_inr,total_amount_inr,timestamp1,BUY,AAPL,2,32168.63,64337.26,2026-10-21 13:27:42
+1,SELL,AAPL,2,32165.67,64331.35,2026-10-21 13:28:31
+2,BUY,AAPL,2,32169.59,64339.17,2026-10-21 13:33:43
+3,SELL,AAPL,2,32169.59,64339.17,2026-10-21 13:34:07
